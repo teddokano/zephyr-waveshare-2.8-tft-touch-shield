@@ -1,0 +1,18 @@
+/*
+ * On frdm_mcxn947, two Arduino header pins this shield uses double up as
+ * the board's own onboard LEDs:
+ *   D9  (LCD_BL) == P0_10 == red_led
+ *   D10 (LCD_CS) == P0_27 == green_led
+ * Free both up so they don't fight over pin configuration with the
+ * shield's display signals.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+&red_led {
+	status = "disabled";
+};
+
+&green_led {
+	status = "disabled";
+};

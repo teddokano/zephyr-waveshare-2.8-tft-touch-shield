@@ -1,10 +1,13 @@
-Waveshare 2.8inch TFT Touch Shield on FRDM-MCXA153
+Waveshare 2.8inch TFT Touch Shield on NXP FRDM boards
 ####################################################
 
 This repository adds Zephyr out-of-tree shield support for the
 `Waveshare 2.8inch TFT Touch Shield`_ (Rev2.1: Sitronix ST7789V display +
 XPT2046 resistive touch), on top of the upstream ``samples/drivers/display``
-application. It has been tested on the NXP FRDM-MCXA153 board.
+application. Confirmed working on:
+
+- NXP FRDM-MCXA153
+- NXP FRDM-MCXN947 (``frdm_mcxn947/mcxn947/cpu0``)
 
 The shield definition lives in
 ``boards/shields/waveshare_2_8_tft_touch/``. Build with:
@@ -12,6 +15,12 @@ The shield definition lives in
 .. code-block:: shell
 
    west build -b frdm_mcxa153 . -- -DSHIELD=waveshare_2_8_tft_touch -DBOARD_ROOT=$(pwd)
+
+or, for the MCXN947:
+
+.. code-block:: shell
+
+   west build -b frdm_mcxn947/mcxn947/cpu0 . -- -DSHIELD=waveshare_2_8_tft_touch -DBOARD_ROOT=$(pwd)
 
 Hardware note
 *************
@@ -26,6 +35,14 @@ values in the shield overlay were derived from Waveshare's publicly
 available wiki, schematic, and Arduino/STM32 reference code for this
 shield (not redistributed here); see the comments in
 ``waveshare_2_8_tft_touch.overlay`` for details on what came from where.
+
+Both boards' Arduino headers happen to share some pins with their own
+onboard LEDs (see the board-specific overlays under
+``boards/shields/waveshare_2_8_tft_touch/boards/``), which are disabled
+while this shield is attached. FRDM-MCXN947 additionally needs the
+CPU-based LPSPI driver instead of the DMA-based one (see
+``frdm_mcxn947_mcxn947_cpu0.conf`` in that same directory) - the DMA path
+errors out on this shield's small (1-4 byte) SPI transfers.
 
 .. _Waveshare 2.8inch TFT Touch Shield: https://www.waveshare.com/2.8inch-tft-touch-shield.htm
 
