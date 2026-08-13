@@ -1,0 +1,7 @@
+shields:
+  - name: waveshare_2_8_tft_touch
+    full_name: Waveshare 2.8" TFT Touch Shield (Rev2.1, ST7789V + XPT2046)
+    vendor: waveshare
+    supported_features:
+      - display
+      - input

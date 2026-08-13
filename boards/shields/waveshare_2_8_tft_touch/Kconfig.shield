@@ -1,0 +1,5 @@
+# Copyright (c) 2026
+# SPDX-License-Identifier: Apache-2.0
+
+config SHIELD_WAVESHARE_2_8_TFT_TOUCH
+	def_bool $(shields_list_contains,waveshare_2_8_tft_touch)

@@ -1,0 +1,21 @@
+# Copyright (c) 2026
+# SPDX-License-Identifier: Apache-2.0
+
+if SHIELD_WAVESHARE_2_8_TFT_TOUCH
+
+if DISPLAY
+
+config INPUT
+	default y
+
+endif # DISPLAY
+
+# The backlight is switched by a "regulator-fixed" node (enable-gpios +
+# regulator-boot-on). REGULATOR is a plain menuconfig with no default and
+# no DT_HAS_*_ENABLED auto-select, so without this the backlight driver
+# is never built in and the panel stays dark even though it is otherwise
+# initialized and being written to correctly.
+config REGULATOR
+	default y
+
+endif # SHIELD_WAVESHARE_2_8_TFT_TOUCH

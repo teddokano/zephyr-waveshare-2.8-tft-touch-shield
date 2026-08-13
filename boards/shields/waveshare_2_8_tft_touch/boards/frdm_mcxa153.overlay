@@ -1,0 +1,34 @@
+/*
+ * On frdm_mcxa153, Arduino header D3 (this shield's TP_IRQ) and the
+ * board's own blue LED both map to the same physical pin (P3_0). Free it
+ * up for the touch controller so the two don't fight over pin
+ * configuration.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <nxp/mcx/MCXA153VLH-pinctrl.h>
+
+&blue_led {
+	status = "disabled";
+};
+
+/*
+ * The board's default lpspi1 (arduino_spi) pinctrl muxes P2_6 (D10, this
+ * shield's LCD_CS) to the LPSPI1 peripheral's own hardware chip-select
+ * function (LPSPI1_PCS1), not plain GPIO. But this shield's overlay
+ * drives LCD_CS via cs-gpios (software-controlled GPIO, needed since the
+ * bus is shared with the touch controller's own CS on D4). With P2_6
+ * muxed to the SPI IP block's native CS output, the GPIO peripheral's
+ * writes to that pin have no effect on the physical pin, so LCD_CS is
+ * never actually asserted - the display never latches any command we
+ * send, even though every SPI transfer and GPIO call reports success in
+ * software. Drop the PCS1 mux entry so P2_6 stays plain GPIO.
+ */
+&pinmux_lpspi1 {
+	group0 {
+		pinmux = <LPSPI1_SDO_P2_13>,
+			 <LPSPI1_SCK_P2_12>,
+			 <LPSPI1_SDI_P2_16>;
+	};
+};

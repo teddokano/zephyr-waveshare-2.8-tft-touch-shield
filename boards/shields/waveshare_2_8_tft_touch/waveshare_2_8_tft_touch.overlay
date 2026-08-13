@@ -1,0 +1,133 @@
+/*
+ * Waveshare 2.8inch TFT Touch Shield (Rev2.1: ST7789V + XPT2046), Arduino
+ * Uno R3 form factor.
+ *
+ * HARDWARE PREREQUISITE: on at least some units, the solder-bridge
+ * jumpers SB1/SB2/SB3 on the back of the shield PCB (near R34/R35/R36 in
+ * the schematic) ship unbridged, leaving part of the SPI bus physically
+ * open. Bridge them (solder blob or 0-ohm resistor) or nothing on the
+ * bus will respond, no matter how correct this overlay is - this cost a
+ * long debugging session before it was found by continuity-checking the
+ * board, so it's worth checking first on a fresh unit.
+ *
+ * Pin mapping (fixed on the shield PCB, not user-configurable):
+ *   LCD_CS  -> D10   LCD_DC -> D7   LCD_BL -> D9
+ *   TP_CS   -> D4    TP_IRQ -> D3   (no LCD reset pin exposed)
+ *   SCLK/MOSI/MISO -> D13/D11/D12 (hardware SPI)
+ *
+ * LCD_CS/LCD_DC/LCD_BL/TP_CS/TP_IRQ were confirmed against the shield's
+ * own silkscreen next to CN7/CN8, read directly against frdm_mcxa153's
+ * printed Arduino pin numbers. TP_IRQ=D3 additionally has independent
+ * electrical confirmation: on frdm_mcxa153, D3 is the same physical pin
+ * as the board's own blue LED (both map to P3_0 - see
+ * ARDUINO_HEADER_R3_D3 in the board DTS vs. led2/blue_led), and touching
+ * the panel visibly toggles that LED - only possible if PENIRQ is really
+ * wired there. Because of this sharing, the onboard blue LED is no
+ * longer usable while this shield is attached (see &blue_led override).
+ *
+ * SPI mode is the Zephyr/spi-device.yaml default (mode 0, CPOL=0/CPHA=0).
+ * Waveshare's own bare-metal STM32 HAL reference for this exact shield
+ * (STM32/DrawGraphic, main.h explicitly comments LCD_CS_Pin as
+ * "shield D10") configures hspi1 with CLKPolarity=LOW/CLKPhase=1EDGE,
+ * i.e. mode 0, for both the LCD and the touch controller - this is
+ * trusted over their Arduino demo, which calls SPI_MODE3 but goes
+ * through Arduino's own SPI library abstraction rather than the
+ * hardware registers directly.
+ *
+ * ST7789V init register values below (vcom/vrhs/lcm/gamma tables) are
+ * transcribed byte-for-byte from that same STM32 reference's lcd_init()
+ * (Drivers/LCD/lcd_driver.c), which is Waveshare's actual command
+ * sequence for this panel - not a generic/borrowed init. Notably it
+ * never sends RAMCTRL/RGBCTRL/CMD2EN or GAMSET, and never touches
+ * display inversion (leaving the panel at its POR default, which is
+ * inversion off), so those properties are omitted/set accordingly
+ * rather than guessed.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <zephyr/dt-bindings/mipi_dbi/mipi_dbi.h>
+#include <zephyr/dt-bindings/gpio/arduino-header-r3.h>
+#include <zephyr/dt-bindings/display/panel.h>
+
+/ {
+	chosen {
+		zephyr,display = &waveshare_2_8_tft_touch_st7789v;
+		zephyr,touch = &waveshare_2_8_tft_touch_xpt2046;
+	};
+
+	waveshare_2_8_tft_touch_mipi_dbi: waveshare_2_8_tft_touch_mipi_dbi {
+		compatible = "zephyr,mipi-dbi-spi";
+		spi-dev = <&arduino_spi>;
+		dc-gpios = <&arduino_header ARDUINO_HEADER_R3_D7 GPIO_ACTIVE_HIGH>;
+		write-only;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		waveshare_2_8_tft_touch_st7789v: st7789v@0 {
+			compatible = "sitronix,st7789v";
+			mipi-max-frequency = <24000000>;
+			reg = <0>;
+			width = <320>;
+			height = <240>;
+			x-offset = <0>;
+			y-offset = <0>;
+			vcom = <0x28>;
+			gctrl = <0x35>;
+			vrhs = <0x0b>;
+			vdvs = <0x20>;
+			mdac = <0x60>;
+			lcm = <0x3c>;
+			pixel-format = <PANEL_PIXEL_FORMAT_RGB_565X>;
+			inversion-off;
+			porch-param = [0c 0c 00 33 33];
+			pwctrl1-param = [a4 a1];
+			pvgam-param = [d0 01 08 0f 11 2a 36
+				       55 44 3a 0b 06 11 20];
+			nvgam-param = [d0 02 07 0a 0b 18 34
+				       43 4a 2b 1b 1c 22 1f];
+			mipi-mode = "MIPI_DBI_MODE_SPI_4WIRE";
+		};
+	};
+
+	waveshare_2_8_tft_touch_backlight: waveshare_2_8_tft_touch_backlight {
+		compatible = "regulator-fixed";
+		regulator-name = "waveshare_2_8_tft_touch_backlight";
+		enable-gpios = <&arduino_header ARDUINO_HEADER_R3_D9 GPIO_ACTIVE_HIGH>;
+		regulator-boot-on;
+	};
+};
+
+&arduino_spi {
+	status = "okay";
+	cs-gpios = <&arduino_header ARDUINO_HEADER_R3_D10 GPIO_ACTIVE_LOW>,
+		   <&arduino_header ARDUINO_HEADER_R3_D4 GPIO_ACTIVE_LOW>;
+
+	waveshare_2_8_tft_touch_xpt2046: xpt2046@1 {
+		compatible = "xptek,xpt2046";
+		reg = <1>;
+		spi-max-frequency = <2000000>;
+		int-gpios = <&arduino_header ARDUINO_HEADER_R3_D3 GPIO_ACTIVE_LOW>;
+		/*
+		 * Calibrated from logged touch events at all four corners:
+		 * the raw X channel (meas.x) tracks the panel's vertical
+		 * axis correctly-oriented (top=low, bottom=high), so it
+		 * scales to touchscreen-size-x=240 despite being XPT2046's
+		 * "x" channel. The raw Y channel (meas.y) tracks the
+		 * panel's horizontal axis but reversed (left=high,
+		 * right=low), so it scales to touchscreen-size-y=320 and
+		 * needs inverted-y (screen-height matches that 320 so the
+		 * inversion covers the right range). swapped-x-y then
+		 * routes each channel to the correct ABS_X/ABS_Y output.
+		 */
+		touchscreen-size-x = <240>;
+		touchscreen-size-y = <320>;
+		screen-height = <320>;
+		inverted-y;
+		min-x = <0>;
+		min-y = <0>;
+		max-x = <4095>;
+		max-y = <4095>;
+		swapped-x-y;
+	};
+};
